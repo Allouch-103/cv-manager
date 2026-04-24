@@ -14,19 +14,29 @@ export class CvService {
     private readonly cvRepository: Repository<Cv>,
   ) {}
 
-  async create(createCvDto: CreateCvDto, user?: User): Promise<Cv> {
-    const cv = this.cvRepository.create({
-      ...createCvDto,
-      user,  // Assign the user to the CV
-    });
-    return await this.cvRepository.save(cv);
+async create(createCvDto: CreateCvDto, userId?: number): Promise<Cv> {
+  const cv = this.cvRepository.create(createCvDto);
+  
+  if (userId) {
+    // Find the user and assign them as owner
+    cv.user = { id: userId } as any;  // TypeORM accepts partial entity
   }
+  
+  return await this.cvRepository.save(cv);
+}
 
   async findAll(): Promise<Cv[]> {
     return await this.cvRepository.find({
       relations: ['user', 'skills'],  // Load related entities
     });
   }
+
+async findByUser(userId: number): Promise<Cv[]> {
+  return await this.cvRepository.find({
+    where: { user: { id: userId } },
+    relations: ['user', 'skills'],
+  });
+}
 
   async findOne(id: number): Promise<Cv> {
     const cv = await this.cvRepository.findOne({

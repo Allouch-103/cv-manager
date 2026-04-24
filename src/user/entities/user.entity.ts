@@ -1,17 +1,16 @@
-import { 
-  Entity, 
-  PrimaryGeneratedColumn, 
-  Column, 
-  OneToMany 
-} from 'typeorm';
+import { Column, Entity, OneToMany, PrimaryGeneratedColumn } from 'typeorm';
 import { Cv } from '../../cv/entities/cv.entity';
+
+export enum UserRole {
+  ADMIN = 'admin',
+  USER = 'user',
+}
 
 @Entity()
 export class User {
   @PrimaryGeneratedColumn()
   id: number;
 
-  // 'unique: true' means no two users can have the same username
   @Column({ unique: true })
   username: string;
 
@@ -21,13 +20,13 @@ export class User {
   @Column()
   password: string;
 
-  // Role can be 'user' or 'admin'
-  @Column({ default: 'user' })
-  role: string;
+  @Column({
+    type: 'enum',
+    enum: UserRole,
+    default: UserRole.USER,
+  })
+  role: UserRole;
 
-  // OneToMany: One user has many CVs
-  // () => Cv is the related entity
-  // (cv) => cv.user is the field on Cv that references back to User
   @OneToMany(() => Cv, (cv) => cv.user)
   cvs: Cv[];
 }

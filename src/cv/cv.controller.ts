@@ -9,47 +9,77 @@ import {
   ParseIntPipe,
   HttpCode,
   HttpStatus,
+  UseGuards,
+  Req,
+  ForbiddenException,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import { CvService } from './cv.service';
-import { CreateCvDto } from './dto/create-cv.dto';
-import { UpdateCvDto } from './dto/update-cv.dto';
+import * as CreateCvDtoModule from './dto/create-cv.dto';
+import * as UpdateCvDtoModule from './dto/update-cv.dto';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import type { User } from '../user/entities/user.entity';
+import { UserRole } from '../user/entities/user.entity';
 
-@Controller('cvs')  // Base URL: /cvs
+@Controller('cvs')
 export class CvController {
   constructor(private readonly cvService: CvService) {}
 
-  // POST /cvs → Create a CV
+  // Protected: Only authenticated users can create CVs
+  @UseGuards(JwtAuthGuard)
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  create(@Body() createCvDto: CreateCvDto) {
-    return this.cvService.create(createCvDto);
+  create(@Body() createCvDto: CreateCvDtoModule.CreateCvDto, @Req() req: Request) {
+    const user = req.user as User;  // Passport puts user in req.user
+    return this.cvService.create(createCvDto, user.id);
   }
 
-  // GET /cvs → Get all CVs
+  // Public: Anyone can see CVs, but logged-in users see all, others see none
+  @UseGuards(JwtAuthGuard)
   @Get()
-  findAll() {
-    return this.cvService.findAll();
+  findAll(@Req() req: Request) {
+    const user = req.user as User;
+    // Admin sees all CVs, regular users see only theirs
+    if (user.role === UserRole.ADMIN) {
+      return this.cvService.findAll();
+    }
+    return this.cvService.findByUser(user.id);
   }
 
-  // GET /cvs/1 → Get CV by id
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.cvService.findOne(id);
   }
 
-  // PATCH /cvs/1 → Update CV
+  @UseGuards(JwtAuthGuard)
   @Patch(':id')
-  update(
+  async update(
     @Param('id', ParseIntPipe) id: number,
-    @Body() updateCvDto: UpdateCvDto,
+    @Body() updateCvDto: UpdateCvDtoModule.UpdateCvDto,
+    @Req() req: Request,
   ) {
+    const user = req.user as User;
+    const cv = await this.cvService.findOne(id);
+    
+    // Only the owner can update (or admin)
+    if (cv.user?.id !== user.id && user.role !== UserRole.ADMIN) {
+      throw new ForbiddenException('You can only update your own CVs');
+    }
+    
     return this.cvService.update(id, updateCvDto);
   }
 
-  // DELETE /cvs/1 → Delete CV
+  @UseGuards(JwtAuthGuard)
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  remove(@Param('id', ParseIntPipe) id: number) {
+  async remove(@Param('id', ParseIntPipe) id: number, @Req() req: Request) {
+    const user = req.user as User;
+    const cv = await this.cvService.findOne(id);
+    
+    if (cv.user?.id !== user.id && user.role !== UserRole.ADMIN) {
+      throw new ForbiddenException('You can only delete your own CVs');
+    }
+    
     return this.cvService.remove(id);
   }
 }
